@@ -1022,11 +1022,14 @@ function App() {
     setPaymentBusy(true)
     setPaymentError('')
     try {
+      const { data: { session: activeSession } } = await supabase.auth.getSession()
+      if (!activeSession?.access_token) throw failFriendly('Please sign in again to complete your purchase.')
       if (!response.razorpay_payment_id || !response.razorpay_order_id || !response.razorpay_signature) {
         throw failFriendly('We didn’t receive the full payment confirmation. If money has left your account, don’t worry — it will be checked. Please try again or contact us.')
       }
       setPendingPayment({ response, orderRecordId })
       const { data, error } = await supabase.functions.invoke('verify-razorpay-payment', {
+        headers: { Authorization: `Bearer ${activeSession.access_token}` },
         body: {
           razorpay_payment_id: response.razorpay_payment_id,
           razorpay_order_id: response.razorpay_order_id,
@@ -1066,6 +1069,8 @@ function App() {
 
     try {
       if (!supabase || !session) throw failFriendly('Please sign in again to complete your purchase.')
+      const { data: { session: activeSession } } = await supabase.auth.getSession()
+      if (!activeSession?.access_token) throw failFriendly('Please sign in again to complete your purchase.')
       if (pendingPayment) {
         await verifyCheckoutPayment(pendingPayment.response, pendingPayment.orderRecordId)
         return
@@ -1076,6 +1081,7 @@ function App() {
       if (!productIds.length) throw failFriendly('Please choose at least one item in your cart before checking out.')
 
       const { data: order, error: orderError } = await supabase.functions.invoke('create-razorpay-order', {
+        headers: { Authorization: `Bearer ${activeSession.access_token}` },
         body: { product_ids: productIds },
       })
       if (orderError) {
@@ -1099,7 +1105,7 @@ function App() {
         name: 'Infinivium',
         description: `${productIds.length} ${productIds.length === 1 ? 'item' : 'items'}`,
         order_id: order.order_id,
-        prefill: { email: session.user.email },
+        prefill: { email: activeSession.user.email },
         handler: async (response) => {
           paymentModalResult.current = 'success'
           await verifyCheckoutPayment(response, order.order_record_id)
